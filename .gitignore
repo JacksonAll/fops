@@ -2,6 +2,7 @@
 /bin/
 /dist/
 /build/
+/out/
 
 # Test and coverage output
 /reports/
