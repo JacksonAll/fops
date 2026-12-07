@@ -1,0 +1,113 @@
+# Release: runs when a SemVer tag (v*) is pushed.
+#
+#   ci        the full CI pipeline (ci.yml) on the tagged commit, including
+#             install tests of the release-version .deb packages
+#   release   GoReleaser builds, signs (keyless Sigstore), generates SBOMs,
+#             and publishes the GitHub Release; GitHub records signed build
+#             provenance for every artifact; the packages are checked to be
+#             byte-identical to the ones CI install-tested
+#   deliver   assembles the single-file delivery tarball (packages, source
+#             with history, CI evidence) and attaches it to the release
+#
+# Like ci.yml, the jobs only call make targets.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false # never interrupt a release halfway
+
+jobs:
+  ci:
+    name: CI
+    uses: ./.github/workflows/ci.yml
+
+  release:
+    name: Publish GitHub Release
+    needs: [ci]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write # create the release and upload its assets
+      id-token: write # OIDC identity for keyless signing and provenance
+      attestations: write # store the build-provenance attestation
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # GoReleaser needs tags and history
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - name: Read pinned GoReleaser version from the Makefile
+        id: versions
+        run: echo "goreleaser=$(make -s print-GORELEASER_VERSION)" >> "$GITHUB_OUTPUT"
+      - uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
+        with:
+          version: ${{ steps.versions.outputs.goreleaser }}
+          install-only: true
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+      - uses: anchore/sbom-action/download-syft@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
+
+      - run: make release
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Record build provenance for every artifact in SHA256SUMS
+        id: provenance
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-checksums: dist/SHA256SUMS
+      - name: Keep the provenance bundle for the CI evidence
+        run: cp "${{ steps.provenance.outputs.bundle-path }}" reports/provenance.intoto.jsonl
+
+      - name: Check the released packages are the ones CI tested
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: packages
+          path: ci-packages/
+      - run: ./scripts/compare-packages.sh ci-packages/SHA256SUMS dist/SHA256SUMS
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-files
+          path: |
+            dist/*.deb
+            dist/*.tar.gz
+            dist/*.sbom.json
+            dist/SHA256SUMS
+            dist/SHA256SUMS.sigstore.json
+            reports/release-notes.md
+            reports/provenance.intoto.jsonl
+
+  deliver:
+    name: Build delivery tarball
+    needs: [ci, release]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write # attach the tarball to the release
+      actions: read # read job results and timings for the pipeline summary
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # the tarball's source/ includes the full history
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: artifacts/ # every artifact of this run, one directory each
+      - run: make dist DIST_DIR=artifacts/release-files/dist EVIDENCE_DIRS=artifacts
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - name: Attach the delivery tarball to the release
+        run: gh release upload "$GITHUB_REF_NAME" out/fops-*.tar.gz out/fops-*.tar.gz.sha256 --clobber
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: delivery-tarball
+          path: out/fops-*.tar.gz*
+      - name: Summary
+        run: cat out/fops-*/ci-evidence/pipeline-summary.md >> "$GITHUB_STEP_SUMMARY"

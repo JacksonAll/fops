@@ -60,7 +60,23 @@ COVERAGE_MIN := 85
 DEB_IMAGE ?= debian:bookworm
 DEB_ARCH  ?= $(shell uname -m | sed -e 's/x86_64/amd64/' -e 's/aarch64/arm64/')
 DEB_FILE   = $(firstword $(wildcard dist/fops_*_$(DEB_ARCH).deb))
-FUZZTIME     ?= 30s
+
+# Images the install test runs on. Keep in sync with the install-test matrix
+# in .github/workflows/ci.yml.
+CI_IMAGES := debian:bookworm debian:trixie ubuntu:24.04
+
+FUZZTIME ?= 30s
+
+# On a tagged commit `make deb` builds the real release version, so the
+# packages CI install-tests are byte-identical to the ones the release job
+# publishes (builds are reproducible). Anywhere else it builds a snapshot.
+SNAPSHOT_FLAG := $(if $(shell git describe --tags --exact-match --match 'v*' 2>/dev/null),,--snapshot)
+
+# Where `make dist` writes the delivery tarball, and which directories it
+# gathers CI evidence from (CI passes the downloaded workflow artifacts).
+DIST_DIR       ?= dist
+DIST_OUT       ?= out
+EVIDENCE_DIRS  ?= $(REPORTS) dist
 
 # ---- Targets ----------------------------------------------------------------
 
@@ -89,6 +105,7 @@ test: ## Run unit tests with the race detector and enforce the coverage gate
 		-race -covermode=atomic -coverpkg=./internal/... \
 		-coverprofile=$(REPORTS)/coverage.out ./internal/... ./cmd/...
 	go tool cover -html=$(REPORTS)/coverage.out -o $(REPORTS)/coverage.html
+	go tool cover -func=$(REPORTS)/coverage.out > $(REPORTS)/coverage-summary.txt
 	./scripts/check-coverage.sh $(REPORTS)/coverage.out $(COVERAGE_MIN)
 
 .PHONY: test-integration
@@ -114,7 +131,35 @@ build-linux: ## Cross-compile static Linux binaries (amd64, arm64) into bin/
 
 .PHONY: deb
 deb: ## Build .deb packages and tarballs (amd64, arm64) into dist/ with GoReleaser
-	goreleaser release --snapshot --clean --skip=publish
+	goreleaser release $(SNAPSHOT_FLAG) --clean --skip=publish,sign,sbom
+
+.PHONY: release
+release: ## (CI only) Build, sign, and publish the GitHub Release for the current tag
+	@mkdir -p $(REPORTS)
+	./scripts/release-notes.sh "$(VERSION)" > $(REPORTS)/release-notes.md
+	goreleaser release --clean --release-notes $(REPORTS)/release-notes.md
+
+.PHONY: release-check
+release-check: ## Verify the files in dist/ against SHA256SUMS and print the checksums
+	@test -f dist/SHA256SUMS || { echo "no dist/SHA256SUMS; run 'make deb' first" >&2; exit 1; }
+	cd dist && shasum -a 256 --ignore-missing -c SHA256SUMS
+	@echo
+	@cat dist/SHA256SUMS
+
+.PHONY: dist
+dist: ## Build the single-file delivery tarball from dist/ into out/ (run 'make deb' first)
+	@rm -rf "$(DIST_OUT)"
+	./scripts/make-dist.sh "$(DIST_DIR)" "$(DIST_OUT)" $(EVIDENCE_DIRS)
+
+.PHONY: ci
+ci: ## Run the whole CI pipeline locally, in the same order as GitHub Actions (needs Docker)
+	$(MAKE) lint vuln test test-integration deb
+	for image in $(CI_IMAGES); do \
+		for arch in amd64 arm64; do \
+			$(MAKE) test-deb DEB_IMAGE=$$image DEB_ARCH=$$arch || exit 1; \
+		done; \
+	done
+	@echo "CI pipeline passed."
 
 .PHONY: test-deb
 test-deb: ## Install-test the .deb in a clean container (DEB_IMAGE=debian:bookworm DEB_ARCH=amd64|arm64)
@@ -128,13 +173,11 @@ test-deb: ## Install-test the .deb in a clean container (DEB_IMAGE=debian:bookwo
 
 .PHONY: try
 try: ## Open a shell in a clean Debian container with fops installed from dist/
-	@test -n "$(DEB_FILE)" || { echo "no dist/fops_*_$(DEB_ARCH).deb; run 'make deb' first" >&2; exit 1; }
-	docker run --rm -it --platform linux/$(DEB_ARCH) -v "$(CURDIR)/dist":/dist:ro $(DEB_IMAGE) \
-		bash -c 'apt-get install -y -qq /$(DEB_FILE) >/dev/null && echo "fops is installed; try: fops --help" && exec bash'
+	FOPS_IMAGE=$(DEB_IMAGE) ./scripts/try-in-docker.sh dist
 
 .PHONY: clean
 clean: ## Remove build and test output
-	rm -rf bin build dist $(REPORTS)
+	rm -rf bin build dist $(DIST_OUT) $(REPORTS)
 
 .PHONY: print-%
 print-%: # Print a Makefile variable, e.g. `make -s print-GOLANGCI_LINT_VERSION` (used by CI)
