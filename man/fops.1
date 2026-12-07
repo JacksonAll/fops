@@ -1,0 +1,156 @@
+.\" Man page for fops. Preview with: man ./man/fops.1
+.Dd December 7, 2026
+.Dt FOPS 1
+.Os
+.Sh NAME
+.Nm fops
+.Nd create, copy, combine, and delete files safely
+.Sh SYNOPSIS
+.Nm
+.Cm create
+.Ar path
+.Op Fl -text Ar text
+.Op Fl -force
+.Nm
+.Cm copy
+.Ar src dst
+.Op Fl -force
+.Nm
+.Cm combine
+.Ar a b out
+.Op Fl -force
+.Nm
+.Cm delete
+.Ar path
+.Op Fl -force
+.Nm
+.Op Fl -version | Fl -help
+.Sh DESCRIPTION
+.Nm
+is a small command-line tool for working with files.
+Every write is atomic: data is written to a temporary file in the
+destination directory, flushed to disk with
+.Xr fsync 2 ,
+and only then moved into place.
+Other programs see either the old file or the complete new one, and a
+failed command leaves no partial output behind.
+.Pp
+Existing files are never overwritten unless
+.Fl -force
+is given, and directories are never accepted as inputs or outputs.
+.Nm
+prints nothing on success.
+.Sh COMMANDS
+.Bl -tag -width Ds
+.It Cm create Ar path Op Fl t Ar text
+Create the file
+.Ar path .
+Without
+.Fl -text
+the file is empty.
+The text is written exactly as given; no trailing newline is added.
+New files get mode 0666 filtered through the umask, as with any other
+tool.
+.It Cm copy Ar src dst
+Copy the file
+.Ar src
+to
+.Ar dst ,
+preserving its permission bits exactly.
+.Ar dst
+is the full path of the new file, not a directory to copy into.
+Copying a file onto itself is refused.
+.It Cm combine Ar a b out
+Write the contents of
+.Ar a
+followed by the contents of
+.Ar b
+to
+.Ar out .
+The bytes are concatenated exactly, with no separator.
+.Ar out
+may not be the same file as either input.
+.It Cm delete Ar path
+Delete the file
+.Ar path .
+If
+.Ar path
+is a symbolic link, the link itself is removed, not its target.
+.It Cm completion Ar shell
+Print a shell completion script for bash, zsh, fish, or powershell.
+The Debian package installs the bash, zsh, and fish scripts.
+.El
+.Sh OPTIONS
+.Bl -tag -width Ds
+.It Fl f , Fl -force
+For
+.Cm create ,
+.Cm copy ,
+and
+.Cm combine :
+replace the destination if it already exists, keeping its permission bits.
+For
+.Cm delete :
+do not fail if the file does not exist.
+.It Fl t , Fl -text Ar text
+For
+.Cm create :
+write
+.Ar text
+to the new file.
+.It Fl h , Fl -help
+Show help for
+.Nm
+or for a command.
+.It Fl v , Fl -version
+Show the version, commit, and build date.
+.El
+.Sh EXIT STATUS
+.Bl -tag -width Ds -compact
+.It 0
+Success.
+.It 1
+The operation failed: an I/O error, a directory where a file was expected,
+or an output that is the same file as an input.
+.It 2
+Usage error: unknown command or flag, or the wrong number of arguments.
+.It 3
+The destination already exists and
+.Fl -force
+was not given.
+.It 4
+A file or directory does not exist.
+.It 5
+Permission denied.
+.El
+.Sh EXAMPLES
+Create a file containing two lines:
+.Dl $ fops create notes.txt --text $'first line\ensecond line\en'
+.Pp
+Back up a file, replacing any previous backup:
+.Dl $ fops copy config.yaml config.yaml.bak --force
+.Pp
+Concatenate two files:
+.Dl $ fops combine header.html body.html page.html
+.Pp
+Remove a file if it exists, without failing if it does not:
+.Dl $ fops delete build.lock --force
+.Pp
+React to an existing destination in a script:
+.Bd -literal -offset indent
+fops create out.txt --text "$data"
+case $? in
+  0) echo "created" ;;
+  3) echo "out.txt already exists" ;;
+  *) exit 1 ;;
+esac
+.Ed
+.Sh SEE ALSO
+.Xr cat 1 ,
+.Xr cp 1 ,
+.Xr rm 1 ,
+.Xr touch 1 ,
+.Xr link 2 ,
+.Xr rename 2
+.Sh AUTHORS
+.An Jackson All
