@@ -1,0 +1,31 @@
+fops is a small, safe command-line tool for working with files.
+
+Every write is atomic: data goes to a temporary file in the destination
+directory, is flushed to disk, and is then renamed into place. Readers never
+see a half-written file, and a failed command leaves no partial output.
+Existing files are never overwritten unless --force is given.
+
+Exit status:
+  0  success
+  1  operation failed (I/O error, directory given, same file, ...)
+  2  usage error (unknown command or flag, wrong number of arguments)
+  3  destination already exists (use --force)
+  4  file or directory not found
+  5  permission denied
+
+Usage:
+  fops [command]
+
+Available Commands:
+  create      Create a file, empty or containing the given text
+  copy        Copy a file
+  combine     Combine two files into a third
+  delete      Delete a file
+  help        Help about any command
+  completion  Generate the autocompletion script for the specified shell
+
+Flags:
+  -h, --help      help for fops
+  -v, --version   version for fops
+
+Use "fops [command] --help" for more information about a command.

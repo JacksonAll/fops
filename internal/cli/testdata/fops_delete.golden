@@ -1,0 +1,15 @@
+Delete the file at <path>. Directories are refused.
+
+If <path> is a symbolic link, the link itself is removed, not its target.
+With --force, a file that does not exist is not an error.
+
+Usage:
+  fops delete <path> [flags]
+
+Examples:
+  fops delete notes.txt
+  fops delete maybe-missing.tmp --force
+
+Flags:
+  -f, --force   do not fail if the file does not exist
+  -h, --help    help for delete

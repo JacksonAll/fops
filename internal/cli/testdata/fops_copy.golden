@@ -1,0 +1,15 @@
+Copy the file <src> to <dst>, preserving its permission bits.
+
+<dst> is the full path of the new file; it may not be a directory.
+An existing <dst> is only replaced with --force.
+
+Usage:
+  fops copy <src> <dst> [flags]
+
+Examples:
+  fops copy config.yaml config.yaml.bak
+  fops copy build/fops /tmp/fops --force
+
+Flags:
+  -f, --force   overwrite the destination if it already exists
+  -h, --help    help for copy
