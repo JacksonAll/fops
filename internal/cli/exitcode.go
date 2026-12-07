@@ -1,6 +1,10 @@
 package cli
 
-import "errors"
+import (
+	"errors"
+
+	"github.com/JacksonAll/fops/internal/fileops"
+)
 
 // Exit codes. These are part of the public interface (documented in the
 // README and the man page), so existing values must never change meaning.
@@ -22,6 +26,14 @@ type opError struct{ err error }
 func (e *opError) Error() string { return e.err.Error() }
 func (e *opError) Unwrap() error { return e.err }
 
+// runErr marks a non-nil error from fileops as an operation error.
+func runErr(err error) error {
+	if err == nil {
+		return nil
+	}
+	return &opError{err: err}
+}
+
 // ExitCode maps an error returned by the command tree to a process exit code.
 func ExitCode(err error) int {
 	if err == nil {
@@ -31,5 +43,14 @@ func ExitCode(err error) int {
 	if !errors.As(err, &op) {
 		return ExitUsage
 	}
-	return ExitError
+	switch {
+	case errors.Is(err, fileops.ErrExists):
+		return ExitExists
+	case errors.Is(err, fileops.ErrNotFound):
+		return ExitNotFound
+	case errors.Is(err, fileops.ErrPermission):
+		return ExitPermission
+	default:
+		return ExitError
+	}
 }
