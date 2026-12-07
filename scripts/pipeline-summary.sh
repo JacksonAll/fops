@@ -9,7 +9,14 @@ set -euo pipefail
 
 evidence="${1:?usage: $0 <evidence-dir>}"
 commit="$(git rev-parse HEAD)"
-tag="$(git describe --tags --exact-match 2>/dev/null || echo "(untagged)")"
+# The tag that triggered the run; locally, the highest tag on HEAD (final
+# releases above their pre-releases), as in the Makefile's RELEASE_TAG.
+if [ "${GITHUB_REF_TYPE:-}" = tag ]; then
+	tag="$GITHUB_REF_NAME"
+else
+	tag="$(git -c versionsort.suffix=- tag --points-at HEAD --sort=-version:refname 'v*' | head -n1)"
+	tag="${tag:-(untagged)}"
+fi
 
 {
 	echo "# Pipeline summary"

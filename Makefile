@@ -67,10 +67,20 @@ CI_IMAGES := debian:bookworm debian:trixie ubuntu:24.04
 
 FUZZTIME ?= 30s
 
+# The release tag being built, if HEAD is tagged. In Actions it is the tag that
+# triggered the run. Otherwise it is the highest v* tag on HEAD, with
+# pre-releases sorting below their release (versionsort.suffix), so a commit
+# tagged both v1.0.0-rc.1 and v1.0.0 builds v1.0.0. It is passed to GoReleaser
+# explicitly because GoReleaser cannot tell which of several tags was meant.
+RELEASE_TAG ?= $(or $(filter v%,$(GITHUB_REF_NAME)),$(shell git -c versionsort.suffix=- tag --points-at HEAD --sort=-version:refname 'v*' 2>/dev/null | head -n1))
+ifneq ($(RELEASE_TAG),)
+export GORELEASER_CURRENT_TAG := $(RELEASE_TAG)
+endif
+
 # On a tagged commit `make deb` builds the real release version, so the
 # packages CI install-tests are byte-identical to the ones the release job
 # publishes (builds are reproducible). Anywhere else it builds a snapshot.
-SNAPSHOT_FLAG := $(if $(shell git describe --tags --exact-match --match 'v*' 2>/dev/null),,--snapshot)
+SNAPSHOT_FLAG := $(if $(RELEASE_TAG),,--snapshot)
 
 # Where `make dist` writes the delivery tarball, and which directories it
 # gathers CI evidence from (CI passes the downloaded workflow artifacts).
@@ -136,7 +146,8 @@ deb: ## Build .deb packages and tarballs (amd64, arm64) into dist/ with GoReleas
 .PHONY: release
 release: ## (CI only) Build, sign, and publish the GitHub Release for the current tag
 	@mkdir -p $(REPORTS)
-	./scripts/release-notes.sh "$(VERSION)" > $(REPORTS)/release-notes.md
+	@test -n "$(RELEASE_TAG)" || { echo "make release needs HEAD to carry a v* tag" >&2; exit 1; }
+	./scripts/release-notes.sh "$(RELEASE_TAG)" > $(REPORTS)/release-notes.md
 	goreleaser release --clean --release-notes $(REPORTS)/release-notes.md
 
 .PHONY: release-check
