@@ -61,6 +61,10 @@ DEB_IMAGE ?= debian:bookworm
 DEB_ARCH  ?= $(shell uname -m | sed -e 's/x86_64/amd64/' -e 's/aarch64/arm64/')
 DEB_FILE   = $(firstword $(wildcard dist/fops_*_$(DEB_ARCH).deb))
 
+# Images the install test runs on. Keep in sync with the install-test matrix
+# in .github/workflows/ci.yml.
+CI_IMAGES := debian:bookworm debian:trixie ubuntu:24.04
+
 FUZZTIME ?= 30s
 
 # On a tagged commit `make deb` builds the real release version, so the
@@ -146,6 +150,16 @@ release-check: ## Verify the files in dist/ against SHA256SUMS and print the che
 dist: ## Build the single-file delivery tarball from dist/ into out/ (run 'make deb' first)
 	@rm -rf "$(DIST_OUT)"
 	./scripts/make-dist.sh "$(DIST_DIR)" "$(DIST_OUT)" $(EVIDENCE_DIRS)
+
+.PHONY: ci
+ci: ## Run the whole CI pipeline locally, in the same order as GitHub Actions (needs Docker)
+	$(MAKE) lint vuln test test-integration deb
+	for image in $(CI_IMAGES); do \
+		for arch in amd64 arm64; do \
+			$(MAKE) test-deb DEB_IMAGE=$$image DEB_ARCH=$$arch || exit 1; \
+		done; \
+	done
+	@echo "CI pipeline passed."
 
 .PHONY: test-deb
 test-deb: ## Install-test the .deb in a clean container (DEB_IMAGE=debian:bookworm DEB_ARCH=amd64|arm64)
