@@ -44,22 +44,20 @@ $ echo $?
 
 ## Install
 
-### Debian, Ubuntu, and other Debian-based systems
+### Debian and Ubuntu
 
-Download the `.deb` for your architecture and its checksums from the
-[latest release](https://github.com/JacksonAll/fops/releases/latest), then:
+Download the `.deb` for your architecture and `SHA256SUMS` from the
+[latest release](https://github.com/JacksonAll/fops/releases/latest), then
+in the download directory:
 
 ```bash
-sha256sum --ignore-missing -c SHA256SUMS
-sudo apt install ./fops_1.0.0_$(dpkg --print-architecture).deb
-fops --version
-man fops
+sha256sum -c --ignore-missing SHA256SUMS
+sudo apt install ./fops_*_$(dpkg --print-architecture).deb
 ```
 
-The `./` matters: without it, `apt` looks for a package named `fops` in the
-online repositories instead of installing the local file. If `apt` prints
-*"Download is performed unsandboxed as root..."*, that notice is harmless:
-it only means the `_apt` user cannot read a file in your home directory.
+The `./` tells `apt` to install the local file rather than look for `fops`
+in its repositories. Check the install with `fops --version` and
+`man fops`; remove it with `sudo apt remove fops`.
 
 The package installs:
 
@@ -71,8 +69,6 @@ The package installs:
 | `/usr/share/zsh/vendor-completions/_fops` | zsh completion |
 | `/usr/share/fish/vendor_completions.d/fops.fish` | fish completion |
 | `/usr/share/doc/fops/` | copyright and changelog |
-
-To uninstall: `sudo apt remove fops`.
 
 ### Verifying a release
 

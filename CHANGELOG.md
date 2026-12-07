@@ -6,6 +6,10 @@ project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Changed
+
+- Shorter, clearer install instructions in the README and the reviewer guide.
+
 ## [1.0.0] - 2026-12-07
 
 First release.
