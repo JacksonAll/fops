@@ -7,6 +7,8 @@
 # Run `make help` for the list of targets.
 
 SHELL := bash
+# Note: GNU Make 3.81 (the version macOS ships) ignores .SHELLFLAGS, so
+# recipes that pipe into tee also say `set -o pipefail` explicitly.
 .SHELLFLAGS := -eu -o pipefail -c
 .DEFAULT_GOAL := help
 MAKEFLAGS += --no-print-directory
@@ -32,6 +34,7 @@ LDFLAGS := -s -w \
 # toolchain. golangci-lint is not, because its maintainers advise against
 # building it from source; its version is pinned here and in CI instead.
 GOLANGCI_LINT_VERSION := v2.15.0
+GORELEASER_VERSION    := v2.20.5
 
 GOTESTSUM   := go tool gotestsum
 GOVULNCHECK := go tool govulncheck
@@ -52,6 +55,11 @@ endif
 
 REPORTS      := reports
 COVERAGE_MIN := 85
+
+# Container image and CPU architecture for the .deb install test.
+DEB_IMAGE ?= debian:bookworm
+DEB_ARCH  ?= $(shell uname -m | sed -e 's/x86_64/amd64/' -e 's/aarch64/arm64/')
+DEB_FILE   = $(firstword $(wildcard dist/fops_*_$(DEB_ARCH).deb))
 FUZZTIME     ?= 30s
 
 # ---- Targets ----------------------------------------------------------------
@@ -72,7 +80,7 @@ lint: ## Run golangci-lint (formatting, vet, staticcheck, gosec, ...)
 .PHONY: vuln
 vuln: ## Scan dependencies and the standard library for known vulnerabilities
 	@mkdir -p $(REPORTS)
-	$(GOVULNCHECK) ./... | tee $(REPORTS)/govulncheck.txt
+	set -o pipefail; $(GOVULNCHECK) ./... | tee $(REPORTS)/govulncheck.txt
 
 .PHONY: test
 test: ## Run unit tests with the race detector and enforce the coverage gate
@@ -104,9 +112,29 @@ build-linux: ## Cross-compile static Linux binaries (amd64, arm64) into bin/
 			-o bin/$(BINARY)-linux-$$arch ./cmd/fops; \
 	done
 
+.PHONY: deb
+deb: ## Build .deb packages and tarballs (amd64, arm64) into dist/ with GoReleaser
+	goreleaser release --snapshot --clean --skip=publish
+
+.PHONY: test-deb
+test-deb: ## Install-test the .deb in a clean container (DEB_IMAGE=debian:bookworm DEB_ARCH=amd64|arm64)
+	@test -n "$(DEB_FILE)" || { echo "no dist/fops_*_$(DEB_ARCH).deb; run 'make deb' first" >&2; exit 1; }
+	@mkdir -p bin $(REPORTS)
+	CGO_ENABLED=0 GOOS=linux GOARCH=$(DEB_ARCH) go test -c -o bin/integration-$(DEB_ARCH).test ./test/integration
+	set -o pipefail; docker run --rm --platform linux/$(DEB_ARCH) \
+		-v "$(CURDIR)/dist":/dist:ro -v "$(CURDIR)/bin":/testbin:ro -v "$(CURDIR)/scripts":/scripts:ro \
+		$(DEB_IMAGE) bash /scripts/deb-smoke-test.sh /$(DEB_FILE) /testbin/integration-$(DEB_ARCH).test \
+		2>&1 | tee "$(REPORTS)/install-test-$(subst :,-,$(DEB_IMAGE))-$(DEB_ARCH).log"
+
+.PHONY: try
+try: ## Open a shell in a clean Debian container with fops installed from dist/
+	@test -n "$(DEB_FILE)" || { echo "no dist/fops_*_$(DEB_ARCH).deb; run 'make deb' first" >&2; exit 1; }
+	docker run --rm -it --platform linux/$(DEB_ARCH) -v "$(CURDIR)/dist":/dist:ro $(DEB_IMAGE) \
+		bash -c 'apt-get install -y -qq /$(DEB_FILE) >/dev/null && echo "fops is installed; try: fops --help" && exec bash'
+
 .PHONY: clean
 clean: ## Remove build and test output
-	rm -rf bin dist $(REPORTS)
+	rm -rf bin build dist $(REPORTS)
 
 .PHONY: print-%
 print-%: # Print a Makefile variable, e.g. `make -s print-GOLANGCI_LINT_VERSION` (used by CI)

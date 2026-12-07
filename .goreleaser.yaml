@@ -1,0 +1,89 @@
+# GoReleaser configuration: builds the static binaries and the .deb
+# packages. https://goreleaser.com
+#
+#   make deb        snapshot build of everything into dist/ (no publishing)
+#   release.yml     full release on a v* tag
+version: 2
+
+project_name: fops
+
+before:
+  hooks:
+    - go mod verify
+    - ./scripts/package-assets.sh
+
+builds:
+  - id: fops
+    main: ./cmd/fops
+    binary: fops
+    env:
+      - CGO_ENABLED=0 # fully static: no libc dependency, runs on any Debian/Ubuntu release
+    goos: [linux]
+    goarch: [amd64, arm64]
+    flags: [-trimpath]
+    ldflags:
+      - -s -w
+      - -X github.com/JacksonAll/fops/internal/version.Version={{ .Version }}
+      - -X github.com/JacksonAll/fops/internal/version.Commit={{ .ShortCommit }}
+      - -X github.com/JacksonAll/fops/internal/version.Date={{ .CommitDate }}
+    # File timestamps from the commit, not the clock: reproducible output.
+    mod_timestamp: "{{ .CommitTimestamp }}"
+
+archives:
+  - id: tarball
+    formats: [tar.gz]
+    name_template: "{{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+    files:
+      - LICENSE
+      - README.md
+      - CHANGELOG.md
+      - man/fops.1
+
+nfpms:
+  - id: deb
+    package_name: fops
+    file_name_template: "{{ .PackageName }}_{{ .Version }}_{{ .Arch }}"
+    formats: [deb]
+    maintainer: Jackson All <jacksonall1110@gmail.com>
+    vendor: Jackson All
+    homepage: https://github.com/JacksonAll/fops
+    license: MIT
+    section: utils
+    priority: optional
+    description: |-
+      Safe command-line tool to create, copy, combine, and delete files
+       fops writes every file atomically (temp file, fsync, rename), never
+       overwrites an existing file without --force, and refuses directories.
+       It is a single static binary with documented exit codes for scripting.
+    bindir: /usr/bin
+    contents:
+      - src: build/man/fops.1.gz
+        dst: /usr/share/man/man1/fops.1.gz
+        file_info: { mode: 0644 }
+      - src: build/completions/fops.bash
+        dst: /usr/share/bash-completion/completions/fops
+        file_info: { mode: 0644 }
+      - src: build/completions/fops.zsh
+        dst: /usr/share/zsh/vendor-completions/_fops
+        file_info: { mode: 0644 }
+      - src: build/completions/fops.fish
+        dst: /usr/share/fish/vendor_completions.d/fops.fish
+        file_info: { mode: 0644 }
+      - src: packaging/deb/copyright
+        dst: /usr/share/doc/fops/copyright
+        file_info: { mode: 0644 }
+      - src: build/doc/changelog.gz
+        dst: /usr/share/doc/fops/changelog.gz
+        file_info: { mode: 0644 }
+
+checksum:
+  name_template: SHA256SUMS
+  algorithm: sha256
+
+snapshot:
+  # SemVer pre-release for untagged builds, e.g. 0.0.1-dev.3a9c1f2. nfpm turns
+  # the "-" into "~" in the .deb version, so it sorts before the real 0.0.1.
+  version_template: "{{ incpatch .Version }}-dev.{{ .ShortCommit }}"
+
+changelog:
+  disable: true # CHANGELOG.md is maintained by hand
