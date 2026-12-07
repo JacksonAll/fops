@@ -122,6 +122,19 @@ build-linux: ## Cross-compile static Linux binaries (amd64, arm64) into bin/
 deb: ## Build .deb packages and tarballs (amd64, arm64) into dist/ with GoReleaser
 	goreleaser release $(SNAPSHOT_FLAG) --clean --skip=publish,sign,sbom
 
+.PHONY: release
+release: ## (CI only) Build, sign, and publish the GitHub Release for the current tag
+	@mkdir -p $(REPORTS)
+	./scripts/release-notes.sh "$(VERSION)" > $(REPORTS)/release-notes.md
+	goreleaser release --clean --release-notes $(REPORTS)/release-notes.md
+
+.PHONY: release-check
+release-check: ## Verify the files in dist/ against SHA256SUMS and print the checksums
+	@test -f dist/SHA256SUMS || { echo "no dist/SHA256SUMS; run 'make deb' first" >&2; exit 1; }
+	cd dist && shasum -a 256 --ignore-missing -c SHA256SUMS
+	@echo
+	@cat dist/SHA256SUMS
+
 .PHONY: test-deb
 test-deb: ## Install-test the .deb in a clean container (DEB_IMAGE=debian:bookworm DEB_ARCH=amd64|arm64)
 	@test -n "$(DEB_FILE)" || { echo "no dist/fops_*_$(DEB_ARCH).deb; run 'make deb' first" >&2; exit 1; }
