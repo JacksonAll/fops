@@ -83,6 +83,12 @@ test: ## Run unit tests with the race detector and enforce the coverage gate
 	go tool cover -html=$(REPORTS)/coverage.out -o $(REPORTS)/coverage.html
 	./scripts/check-coverage.sh $(REPORTS)/coverage.out $(COVERAGE_MIN)
 
+.PHONY: test-integration
+test-integration: ## Run end-to-end tests against the built binary (set FOPS_BIN to test a prebuilt one)
+	@mkdir -p $(REPORTS)
+	$(GOTESTSUM) --format testname --junitfile $(REPORTS)/junit-integration.xml -- \
+		-count=1 ./test/integration/...
+
 .PHONY: fuzz
 fuzz: ## Run the combine fuzz test for FUZZTIME (default 30s)
 	go test -run '^$$' -fuzz FuzzCombine -fuzztime $(FUZZTIME) ./internal/fileops/
