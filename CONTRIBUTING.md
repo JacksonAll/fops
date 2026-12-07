@@ -4,9 +4,9 @@
 
 You need Go 1.27+ and `make`. Optional, for the full pipeline:
 [golangci-lint](https://golangci-lint.run/welcome/install/) v2,
-[GoReleaser](https://goreleaser.com/install/) v2, and Docker. If
-golangci-lint or GoReleaser is not installed, `make` runs their official
-Docker images instead.
+[GoReleaser](https://goreleaser.com/install/) v2 (for `make deb`), and
+Docker (for the install tests). If golangci-lint is not installed, `make lint`
+runs its official Docker image instead.
 
 ```bash
 git clone https://github.com/JacksonAll/fops.git && cd fops

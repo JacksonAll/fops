@@ -139,8 +139,7 @@ make build-linux    # bin/fops-linux-amd64, bin/fops-linux-arm64
 ```
 
 To build the `.deb` packages you also need
-[GoReleaser](https://goreleaser.com/install/) v2 (or Docker, which `make`
-uses as a fallback):
+[GoReleaser](https://goreleaser.com/install/) v2:
 
 ```bash
 make deb            # dist/fops_<version>_{amd64,arm64}.deb, tarballs, SHA256SUMS
