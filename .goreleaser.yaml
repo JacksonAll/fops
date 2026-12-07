@@ -56,6 +56,9 @@ nfpms:
        overwrites an existing file without --force, and refuses directories.
        It is a single static binary with documented exit codes for scripting.
     bindir: /usr/bin
+    # File times inside the package come from the commit, so rebuilding the
+    # same commit produces a byte-identical .deb (the release pipeline checks this).
+    mtime: "{{ .CommitDate }}"
     contents:
       - src: build/man/fops.1.gz
         dst: /usr/share/man/man1/fops.1.gz

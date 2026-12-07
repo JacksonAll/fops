@@ -60,7 +60,13 @@ COVERAGE_MIN := 85
 DEB_IMAGE ?= debian:bookworm
 DEB_ARCH  ?= $(shell uname -m | sed -e 's/x86_64/amd64/' -e 's/aarch64/arm64/')
 DEB_FILE   = $(firstword $(wildcard dist/fops_*_$(DEB_ARCH).deb))
-FUZZTIME     ?= 30s
+
+FUZZTIME ?= 30s
+
+# On a tagged commit `make deb` builds the real release version, so the
+# packages CI install-tests are byte-identical to the ones the release job
+# publishes (builds are reproducible). Anywhere else it builds a snapshot.
+SNAPSHOT_FLAG := $(if $(shell git describe --tags --exact-match --match 'v*' 2>/dev/null),,--snapshot)
 
 # ---- Targets ----------------------------------------------------------------
 
@@ -114,7 +120,7 @@ build-linux: ## Cross-compile static Linux binaries (amd64, arm64) into bin/
 
 .PHONY: deb
 deb: ## Build .deb packages and tarballs (amd64, arm64) into dist/ with GoReleaser
-	goreleaser release --snapshot --clean --skip=publish
+	goreleaser release $(SNAPSHOT_FLAG) --clean --skip=publish,sign,sbom
 
 .PHONY: test-deb
 test-deb: ## Install-test the .deb in a clean container (DEB_IMAGE=debian:bookworm DEB_ARCH=amd64|arm64)
