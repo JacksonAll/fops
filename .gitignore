@@ -1,0 +1,18 @@
+# Build output
+/bin/
+/dist/
+/build/
+
+# Test and coverage output
+/reports/
+*.out
+*.test
+coverage.html
+
+# Go fuzz cache is under $GOCACHE; corpus findings live in testdata/fuzz and ARE committed.
+
+# Editors and OS
+.idea/
+.vscode/
+*.swp
+.DS_Store
