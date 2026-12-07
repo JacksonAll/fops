@@ -36,8 +36,12 @@ GOLANGCI_LINT_VERSION := v2.15.0
 GOTESTSUM   := go tool gotestsum
 GOVULNCHECK := go tool govulncheck
 
+# Tools installed with `go install` live in $(go env GOPATH)/bin, which is
+# often not on PATH.
+export PATH := $(shell go env GOPATH)/bin:$(PATH)
+
 # Use a local golangci-lint if one is installed, otherwise the official image.
-ifneq ($(shell command -v golangci-lint 2>/dev/null),)
+ifneq ($(shell PATH="$(PATH)" command -v golangci-lint 2>/dev/null),)
 GOLANGCI_LINT := golangci-lint
 else
 GOLANGCI_LINT := docker run --rm -v "$(CURDIR)":/src -w /src \
@@ -48,6 +52,7 @@ endif
 
 REPORTS      := reports
 COVERAGE_MIN := 85
+FUZZTIME     ?= 30s
 
 # ---- Targets ----------------------------------------------------------------
 
@@ -77,6 +82,10 @@ test: ## Run unit tests with the race detector and enforce the coverage gate
 		-coverprofile=$(REPORTS)/coverage.out ./internal/... ./cmd/...
 	go tool cover -html=$(REPORTS)/coverage.out -o $(REPORTS)/coverage.html
 	./scripts/check-coverage.sh $(REPORTS)/coverage.out $(COVERAGE_MIN)
+
+.PHONY: fuzz
+fuzz: ## Run the combine fuzz test for FUZZTIME (default 30s)
+	go test -run '^$$' -fuzz FuzzCombine -fuzztime $(FUZZTIME) ./internal/fileops/
 
 .PHONY: build
 build: ## Build a static fops binary for this machine into bin/
