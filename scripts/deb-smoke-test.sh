@@ -31,6 +31,13 @@ for cfg in /etc/dpkg/dpkg.cfg.d/docker /etc/dpkg/dpkg.cfg.d/excludes; do
 done
 apt-get update -qq
 apt-get install -y -qq --no-install-recommends man-db >/dev/null
+# Minimized Ubuntu images also divert /usr/bin/man to a stub that only prints
+# a notice (installing man-db puts the real one at /usr/bin/man.REAL).
+# Restore it, as Ubuntu's own `unminimize` does.
+if [ -e /usr/bin/man.REAL ]; then
+	mv /usr/bin/man /usr/bin/man.minimized-stub
+	dpkg-divert --quiet --remove --rename /usr/bin/man
+fi
 
 step "Install $(basename "$deb")"
 apt-get install -y "$deb"
@@ -82,6 +89,8 @@ done
 
 step "Remove"
 apt-get remove -y fops
+hash -r # forget the cached location of fops from the runs above
+[ ! -e /usr/bin/fops ] || fail "/usr/bin/fops left after removal"
 if command -v fops >/dev/null; then fail "fops still on PATH after removal"; fi
 [ ! -e /usr/share/man/man1/fops.1.gz ] || fail "man page left after removal"
 

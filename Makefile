@@ -7,6 +7,8 @@
 # Run `make help` for the list of targets.
 
 SHELL := bash
+# Note: GNU Make 3.81 (the version macOS ships) ignores .SHELLFLAGS, so
+# recipes that pipe into tee also say `set -o pipefail` explicitly.
 .SHELLFLAGS := -eu -o pipefail -c
 .DEFAULT_GOAL := help
 MAKEFLAGS += --no-print-directory
@@ -78,7 +80,7 @@ lint: ## Run golangci-lint (formatting, vet, staticcheck, gosec, ...)
 .PHONY: vuln
 vuln: ## Scan dependencies and the standard library for known vulnerabilities
 	@mkdir -p $(REPORTS)
-	$(GOVULNCHECK) ./... | tee $(REPORTS)/govulncheck.txt
+	set -o pipefail; $(GOVULNCHECK) ./... | tee $(REPORTS)/govulncheck.txt
 
 .PHONY: test
 test: ## Run unit tests with the race detector and enforce the coverage gate
@@ -119,9 +121,9 @@ test-deb: ## Install-test the .deb in a clean container (DEB_IMAGE=debian:bookwo
 	@test -n "$(DEB_FILE)" || { echo "no dist/fops_*_$(DEB_ARCH).deb; run 'make deb' first" >&2; exit 1; }
 	@mkdir -p bin $(REPORTS)
 	CGO_ENABLED=0 GOOS=linux GOARCH=$(DEB_ARCH) go test -c -o bin/integration-$(DEB_ARCH).test ./test/integration
-	docker run --rm --platform linux/$(DEB_ARCH) \
+	set -o pipefail; docker run --rm --platform linux/$(DEB_ARCH) \
 		-v "$(CURDIR)/dist":/dist:ro -v "$(CURDIR)/bin":/testbin:ro -v "$(CURDIR)/scripts":/scripts:ro \
-		$(DEB_IMAGE) /scripts/deb-smoke-test.sh /$(DEB_FILE) /testbin/integration-$(DEB_ARCH).test \
+		$(DEB_IMAGE) bash /scripts/deb-smoke-test.sh /$(DEB_FILE) /testbin/integration-$(DEB_ARCH).test \
 		2>&1 | tee "$(REPORTS)/install-test-$(subst :,-,$(DEB_IMAGE))-$(DEB_ARCH).log"
 
 .PHONY: try
