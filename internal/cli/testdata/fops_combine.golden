@@ -1,0 +1,16 @@
+Write the contents of <a> followed by the contents of <b> to <out>.
+
+The bytes are concatenated exactly; no separator is inserted. <out> may not
+be the same file as <a> or <b>. An existing <out> is only replaced with
+--force.
+
+Usage:
+  fops combine <a> <b> <out> [flags]
+
+Examples:
+  fops combine header.txt body.txt page.txt
+  fops combine part1.log part2.log full.log --force
+
+Flags:
+  -f, --force   overwrite the destination if it already exists
+  -h, --help    help for combine

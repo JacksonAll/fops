@@ -1,0 +1,17 @@
+Create a file at <path>. Without --text the file is empty.
+
+The text is written exactly as given; no trailing newline is added.
+An existing file is only replaced with --force.
+
+Usage:
+  fops create <path> [flags]
+
+Examples:
+  fops create notes.txt
+  fops create greeting.txt --text 'hello, world'
+  fops create greeting.txt --text $'line one\nline two\n' --force
+
+Flags:
+  -f, --force       overwrite the destination if it already exists
+  -h, --help        help for create
+  -t, --text TEXT   write TEXT to the new file
