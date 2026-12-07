@@ -92,3 +92,7 @@ build-linux: ## Cross-compile static Linux binaries (amd64, arm64) into bin/
 .PHONY: clean
 clean: ## Remove build and test output
 	rm -rf bin dist $(REPORTS)
+
+.PHONY: print-%
+print-%: # Print a Makefile variable, e.g. `make -s print-GOLANGCI_LINT_VERSION` (used by CI)
+	@echo '$($*)'
