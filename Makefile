@@ -1,0 +1,98 @@
+# fops Makefile
+#
+# Every CI stage is a target here, and the CI workflows only call these
+# targets. That keeps the pipeline reproducible on a laptop (`make ci`) and
+# makes the CI host (GitHub Actions today) a thin, replaceable wrapper.
+#
+# Run `make help` for the list of targets.
+
+SHELL := bash
+.SHELLFLAGS := -eu -o pipefail -c
+.DEFAULT_GOAL := help
+MAKEFLAGS += --no-print-directory
+
+# ---- Project metadata -------------------------------------------------------
+
+BINARY  := fops
+MODULE  := github.com/JacksonAll/fops
+VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
+COMMIT  ?= $(shell git rev-parse --short HEAD 2>/dev/null || echo none)
+# Use the commit time, not "now", so the same commit always builds the same bytes.
+DATE    ?= $(shell TZ=UTC git log -1 --format=%cd --date=format-local:%Y-%m-%dT%H:%M:%SZ 2>/dev/null || echo unknown)
+
+LDFLAGS := -s -w \
+	-X $(MODULE)/internal/version.Version=$(VERSION) \
+	-X $(MODULE)/internal/version.Commit=$(COMMIT) \
+	-X $(MODULE)/internal/version.Date=$(DATE)
+
+# ---- Tool versions (pinned; bump deliberately, e.g. via Dependabot PRs) -----
+
+# gotestsum and govulncheck are pinned as `tool` dependencies in go.mod, so
+# `go tool <name>` runs the exact recorded version with the project's Go
+# toolchain. golangci-lint is not, because its maintainers advise against
+# building it from source; its version is pinned here and in CI instead.
+GOLANGCI_LINT_VERSION := v2.15.0
+
+GOTESTSUM   := go tool gotestsum
+GOVULNCHECK := go tool govulncheck
+
+# Use a local golangci-lint if one is installed, otherwise the official image.
+ifneq ($(shell command -v golangci-lint 2>/dev/null),)
+GOLANGCI_LINT := golangci-lint
+else
+GOLANGCI_LINT := docker run --rm -v "$(CURDIR)":/src -w /src \
+	golangci/golangci-lint:$(GOLANGCI_LINT_VERSION) golangci-lint
+endif
+
+# ---- Settings ---------------------------------------------------------------
+
+REPORTS      := reports
+COVERAGE_MIN := 85
+
+# ---- Targets ----------------------------------------------------------------
+
+.PHONY: help
+help: ## Show this help
+	@awk 'BEGIN {FS = ":.*## "} /^[a-zA-Z_-]+:.*## / {printf "  \033[36m%-18s\033[0m %s\n", $$1, $$2}' $(MAKEFILE_LIST)
+
+.PHONY: fmt
+fmt: ## Format all Go code (gofmt + goimports)
+	$(GOLANGCI_LINT) fmt
+
+.PHONY: lint
+lint: ## Run golangci-lint (formatting, vet, staticcheck, gosec, ...)
+	@mkdir -p $(REPORTS)
+	$(GOLANGCI_LINT) run --output.text.path=stdout --output.checkstyle.path=$(REPORTS)/lint-checkstyle.xml
+
+.PHONY: vuln
+vuln: ## Scan dependencies and the standard library for known vulnerabilities
+	@mkdir -p $(REPORTS)
+	$(GOVULNCHECK) ./... | tee $(REPORTS)/govulncheck.txt
+
+.PHONY: test
+test: ## Run unit tests with the race detector and enforce the coverage gate
+	@mkdir -p $(REPORTS)
+	$(GOTESTSUM) --format pkgname --junitfile $(REPORTS)/junit-unit.xml -- \
+		-race -covermode=atomic -coverpkg=./internal/... \
+		-coverprofile=$(REPORTS)/coverage.out ./internal/... ./cmd/...
+	go tool cover -html=$(REPORTS)/coverage.out -o $(REPORTS)/coverage.html
+	./scripts/check-coverage.sh $(REPORTS)/coverage.out $(COVERAGE_MIN)
+
+.PHONY: build
+build: ## Build a static fops binary for this machine into bin/
+	CGO_ENABLED=0 go build -trimpath -ldflags '$(LDFLAGS)' -o bin/$(BINARY) ./cmd/fops
+
+.PHONY: build-linux
+build-linux: ## Cross-compile static Linux binaries (amd64, arm64) into bin/
+	for arch in amd64 arm64; do \
+		CGO_ENABLED=0 GOOS=linux GOARCH=$$arch go build -trimpath -ldflags '$(LDFLAGS)' \
+			-o bin/$(BINARY)-linux-$$arch ./cmd/fops; \
+	done
+
+.PHONY: clean
+clean: ## Remove build and test output
+	rm -rf bin dist $(REPORTS)
+
+.PHONY: print-%
+print-%: # Print a Makefile variable, e.g. `make -s print-GOLANGCI_LINT_VERSION` (used by CI)
+	@echo '$($*)'

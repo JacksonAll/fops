@@ -1,0 +1,40 @@
+# golangci-lint configuration (v2 format). https://golangci-lint.run
+version: "2"
+
+run:
+  timeout: 5m
+
+linters:
+  # "standard" = errcheck, govet, ineffassign, staticcheck, unused.
+  default: standard
+  enable:
+    - errorlint   # enforce errors.Is / errors.As over == and type assertions
+    - gocritic    # broad set of correctness and style checks
+    - gosec       # security checks (file permissions, path handling, ...)
+    - misspell
+    - nolintlint  # every //nolint must name a linter and give a reason
+    - revive      # exported symbols are documented, naming conventions
+    - thelper     # test helpers call t.Helper()
+    - unconvert
+    - unparam
+  settings:
+    nolintlint:
+      require-explanation: true
+      require-specific: true
+  exclusions:
+    presets:
+      - std-error-handling
+    rules:
+      # Tests legitimately create files with broad permissions and paths
+      # built from variables.
+      - path: _test\.go
+        linters: [gosec]
+
+formatters:
+  enable:
+    - gofmt
+    - goimports
+  settings:
+    goimports:
+      local-prefixes:
+        - github.com/JacksonAll/fops
