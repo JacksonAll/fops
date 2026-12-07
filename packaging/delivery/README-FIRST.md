@@ -4,8 +4,8 @@
 written in Go and delivered as a Debian package for amd64 and arm64.
 
 This tarball is the complete submission. The repository is also public at
-https://github.com/JacksonAll/fops, where the pull requests and CI runs that
-built it can be browsed.
+https://github.com/JacksonAll/fops, with the pull requests and CI runs that
+built it.
 
 Built from commit `@COMMIT@`.
 
@@ -13,84 +13,82 @@ Built from commit `@COMMIT@`.
 
 | Path | What it is |
 |---|---|
-| `fops_@VERSION@_amd64.deb`, `fops_@VERSION@_arm64.deb` | the installable packages |
-| `SHA256SUMS` | checksums for the packages (and the other release files) |
-| `SHA256SUMS.sigstore.json` | Sigstore signature of `SHA256SUMS`, made by the release pipeline |
-| `try-in-docker.sh` | try fops in a throwaway Debian container (macOS or any OS with Docker) |
-| `source/` | the full git repository: code, tests, docs, pipeline, and history |
-| `ci-evidence/` | outputs of the release pipeline run (see below) |
+| `fops_@VERSION@_amd64.deb`, `fops_@VERSION@_arm64.deb` | the packages |
+| `SHA256SUMS`, `SHA256SUMS.sigstore.json` | checksums, and their signature from the release pipeline |
+| `try-in-docker.sh` | try fops in a throwaway Debian container |
+| `source/` | the git repository: code, tests, docs, pipeline, and history |
+| `ci-evidence/` | outputs of the release pipeline run |
 
-## 1. Install on Debian or Ubuntu (about 1 minute)
+## 1. Install (Debian or Ubuntu)
 
 ```bash
-sha256sum --ignore-missing -c SHA256SUMS
+sha256sum -c --ignore-missing SHA256SUMS
 sudo apt install ./fops_@VERSION@_$(dpkg --print-architecture).deb
-fops --version
-man fops
 ```
 
-- Keep the `./`: without it, `apt` searches the online repositories for a
-  package called `fops` instead of installing this file.
-- `apt` may print *"Download is performed unsandboxed as root as file ...
-  couldn't be accessed by user '_apt'"*. That is harmless: the `_apt` user
-  just cannot read your home directory.
+The first line checks the packages against their checksums. The second
+installs the one for this machine (amd64 or arm64). The `./` tells `apt` to
+install this file rather than look for `fops` in its repositories.
 
-Try it:
+Check it with `fops --version` and `man fops`. Remove it with
+`sudo apt remove fops`.
+
+If `apt` notes that the download "is performed unsandboxed as root", that is
+harmless: its `_apt` user just cannot read your home directory.
+
+**No Debian machine?** With Docker running, `./try-in-docker.sh` opens a
+shell in a throwaway Debian container with fops installed.
+
+### Try it
 
 ```bash
 cd "$(mktemp -d)"
-fops create hello.txt --text 'hello, '
-fops create world.txt --text 'world'
-fops combine hello.txt world.txt greeting.txt && cat greeting.txt; echo
-fops copy greeting.txt backup.txt
-fops create greeting.txt; echo "exit code: $?"    # refuses to overwrite: 3
-fops delete hello.txt
-fops --help
+fops create a.txt --text 'hello, '
+fops create b.txt --text 'world'
+fops combine a.txt b.txt out.txt
+cat out.txt                    # hello, world
+fops copy out.txt out.bak
+fops create out.txt            # refused: the file exists (exit code 3)
+fops create out.txt --force    # allowed: replaces it with an empty file
+fops delete a.txt
 ```
 
-Remove it: `sudo apt remove fops`
+## 2. CI/CD evidence
 
-**On macOS (or without a Debian machine):** with Docker running,
-`./try-in-docker.sh` opens a shell in a clean Debian container with fops
-installed. The arm64 package runs natively on Apple Silicon.
-
-## 2. Look at the CI/CD evidence (about 2 minutes)
-
-`ci-evidence/` was produced by the release pipeline that built these
-packages:
+`ci-evidence/` holds the outputs of the release pipeline run that built
+these packages. Start with `pipeline-summary.md`.
 
 | Path | Contents |
 |---|---|
-| `pipeline-summary.md` | **start here**: run link, commit, every job's result and duration, test counts, coverage |
-| `tests/` | JUnit reports (unit and integration), `coverage.html` |
+| `pipeline-summary.md` | run link, commit, each job's result and duration, test counts, coverage |
+| `tests/` | JUnit reports (unit and integration) and `coverage.html` |
 | `lint/`, `security/` | golangci-lint (including gosec) and govulncheck results |
-| `install-tests/` | logs of `apt install`, tests, and `apt remove` on Debian 12, Debian 13, and Ubuntu 24.04, amd64 and arm64 |
+| `install-tests/` | install, test, and removal logs on Debian 12, Debian 13, and Ubuntu 24.04, amd64 and arm64 |
 | `sbom/` | SPDX software bill of materials for each binary |
-| `provenance/` | signed SLSA build-provenance attestation |
+| `provenance/` | signed build-provenance attestation |
 
-## 3. Read the source (about 2 minutes)
+## 3. Source
 
 ```bash
 cd source
-git log --graph --oneline     # one merge per pull request, small conventional commits inside
+git log --graph --oneline     # one merge per pull request
 ```
 
 Suggested reading order:
 
 1. `README.md`: usage, build, test, and pipeline overview
 2. `docs/REQUIREMENTS.md`: each requirement mapped to its code and tests
-3. `docs/DESIGN.md`: decisions and trade-offs (atomic writes, race-free no-overwrite, exit codes)
+3. `docs/DESIGN.md`: decisions and trade-offs
 4. `internal/fileops/ops.go`: the core logic
 5. `Makefile`, then `.github/workflows/ci.yml` and `release.yml`: the pipeline
 
 ## 4. Reproduce the pipeline (optional)
 
-From `source/`, with Go 1.27+, Docker, and GoReleaser v2 installed:
+From `source/`, with Go 1.27+, Docker, and GoReleaser v2:
 
 ```bash
-make help     # every target
-make ci       # lint, vulnerability scan, unit + integration tests,
-              # build both .debs, install-test them in 6 containers
+make help     # list the targets
+make ci       # lint, scan, test, build both .debs, install-test them in 6 containers
 ```
 
 Each GitHub Actions job runs one of these `make` targets, so a local run
