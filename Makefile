@@ -52,6 +52,7 @@ endif
 
 REPORTS      := reports
 COVERAGE_MIN := 85
+FUZZTIME     ?= 30s
 
 # ---- Targets ----------------------------------------------------------------
 
@@ -81,6 +82,10 @@ test: ## Run unit tests with the race detector and enforce the coverage gate
 		-coverprofile=$(REPORTS)/coverage.out ./internal/... ./cmd/...
 	go tool cover -html=$(REPORTS)/coverage.out -o $(REPORTS)/coverage.html
 	./scripts/check-coverage.sh $(REPORTS)/coverage.out $(COVERAGE_MIN)
+
+.PHONY: fuzz
+fuzz: ## Run the combine fuzz test for FUZZTIME (default 30s)
+	go test -run '^$$' -fuzz FuzzCombine -fuzztime $(FUZZTIME) ./internal/fileops/
 
 .PHONY: build
 build: ## Build a static fops binary for this machine into bin/
