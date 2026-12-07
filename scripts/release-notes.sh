@@ -10,10 +10,18 @@ version="${1:?usage: $0 <version>}"
 version="${version#v}"
 changelog="$(dirname "$0")/../CHANGELOG.md"
 
-notes="$(awk -v v="$version" '
-	/^## \[/ { if (found) exit; if (index($0, "## [" v "]") == 1) { found = 1; next } }
-	found { print }
-' "$changelog")"
+section() {
+	awk -v v="$1" '
+		/^## \[/ { if (found) exit; if (index($0, "## [" v "]") == 1) { found = 1; next } }
+		found { print }
+	' "$changelog"
+}
+
+notes="$(section "$version")"
+# A pre-release (1.0.0-rc.1) uses the notes of the release it leads up to.
+if [ -z "${notes//[[:space:]]/}" ] && [ "$version" != "${version%%-*}" ]; then
+	notes="$(section "${version%%-*}")"
+fi
 
 if [ -z "${notes//[[:space:]]/}" ]; then
 	echo "CHANGELOG.md has no '## [$version]' section" >&2
